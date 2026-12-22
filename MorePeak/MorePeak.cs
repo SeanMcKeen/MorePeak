@@ -80,7 +80,8 @@ public class MorePeakPlugin : BaseUnityPlugin {
 	// GUI — settings window state
 	// -------------------------------------------------------------------------
 	private static bool showSettingsGUI = false;
-	private static Rect settingsWindowRect = new Rect(0, 0, 330, 285);
+	private const float WindowWidth = 330f, WindowHeight = 300f;
+	private static Rect settingsWindowRect = new Rect(0, 0, WindowWidth, WindowHeight);
 
 	// Temporary mirrors of config values edited inside the window.
 	private static string tempSelectedLevel = "";
@@ -621,11 +622,11 @@ public class MorePeakPlugin : BaseUnityPlugin {
 				tempVerboseLogging = verboseLoggingConfig.Value;
 
 				// Position the window below and flush-right with the cog button.
-				float windowX = x - 330f + cogSize;
+				float windowX = x - WindowWidth + cogSize;
 				float windowY = y + cogSize + 5f;
 				if (windowX < 10f) windowX = 10f;
-				if (windowY + 285f > height - 10f) windowY = height - 295f;
-				settingsWindowRect = new Rect(windowX, windowY, 330f, 285f);
+				if (windowY + WindowHeight > height - 10f) windowY = height - WindowHeight - 10f;
+				settingsWindowRect = new Rect(windowX, windowY, WindowWidth, WindowHeight);
 			}
 		}
 	}
