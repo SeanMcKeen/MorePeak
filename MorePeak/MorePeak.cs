@@ -19,6 +19,20 @@ public class MorePeakPlugin : BaseUnityPlugin {
 	// -------------------------------------------------------------------------
 	internal static ManualLogSource ModLogger;
 
+	internal static bool Chinese { get; private set; }
+
+	internal static string DisplayLevel(string value) {
+		if (!Chinese) return value;
+		if (string.Equals(value, "Random", StringComparison.OrdinalIgnoreCase)) return "随机";
+		if (string.Equals(value, "Daily", StringComparison.OrdinalIgnoreCase)) return "每日";
+		return value;
+	}
+
+	private static string ConfigLevel(string value) {
+		if (!Chinese) return value;
+		return value == "随机" ? "Random" : value == "每日" ? "Daily" : value;
+	}
+
 	// -------------------------------------------------------------------------
 	// Configuration entries
 	// -------------------------------------------------------------------------
@@ -66,7 +80,8 @@ public class MorePeakPlugin : BaseUnityPlugin {
 	// GUI — settings window state
 	// -------------------------------------------------------------------------
 	private static bool showSettingsGUI = false;
-	private static Rect settingsWindowRect = new Rect(0, 0, 330, 255);
+	private const float WindowWidth = 330f, WindowHeight = 300f;
+	private static Rect settingsWindowRect = new Rect(0, 0, WindowWidth, WindowHeight);
 
 	// Temporary mirrors of config values edited inside the window.
 	private static string tempSelectedLevel = "";
@@ -106,10 +121,12 @@ public class MorePeakPlugin : BaseUnityPlugin {
 		LoadSettingsCogTexture();
 
 		// ----- Bind configuration entries -----
+		Chinese = Application.systemLanguage == SystemLanguage.ChineseSimplified;
 		selectedLevelConfig = Config.Bind(
 			"Settings",
 			"SelectedLevel",
 			"Random",
+			Chinese ? "Daily 表示每日地图，Random 表示随机地图。指定地图可填 Level_0 等名称，使用英文逗号分隔多个名称可建立随机地图池。" :
 			"Set to 'Daily' for the daily map, 'Random' for a fully random level, " +
 			"an exact level name (e.g. 'Level_0'), or a comma-separated list for " +
 			"random selection from that pool (e.g. 'Level_0, Level_1, Level_2').");
@@ -118,18 +135,21 @@ public class MorePeakPlugin : BaseUnityPlugin {
 			"GUI",
 			"ShowCurrentLevel",
 			false,
+			Chinese ? "在对局右上角显示当前地图。" :
 			"Show the active level name in the top-right corner during a round.");
 
 		showSelectedLevelConfigGUIConfig = Config.Bind(
 			"GUI",
 			"ShowSelectedLevelConfig",
 			false,
+			Chinese ? "在对局右上角显示地图选择配置。" :
 			"Show the current SelectedLevel config value in the top-right corner during a round.");
 
 		verboseLoggingConfig = Config.Bind(
 			"Debug",
 			"VerboseLogging",
 			false,
+			Chinese ? "输出详细诊断日志，正常游玩建议关闭。也可通过游戏内齿轮切换。" :
 			"Emit detailed diagnostic log messages. Leave disabled during normal play " +
 			"to avoid log spam. Can also be toggled in-game via the settings cog.");
 
@@ -158,10 +178,20 @@ public class MorePeakPlugin : BaseUnityPlugin {
 			LogVerbose($"OnGUI heartbeat — frame {onGUICallCount}, showLevelGUI={showLevelGUI}, showSettingsGUI={showSettingsGUI}");
 		}
 
-		DrawSettingsCog();
-
-		if (showSettingsGUI) {
-			DrawSettingsWindow();
+		if (Screen.width < 1 || Screen.height < 1) return;
+		float scale = Mathf.Max(1f, Mathf.Min(Screen.width / 1920f, Screen.height / 1080f));
+		scale = Mathf.Min(scale, Mathf.Min(Screen.width / 360f, Screen.height / 360f));
+		float width = Screen.width / scale;
+		float height = Screen.height / scale;
+		var matrix = GUI.matrix;
+		var color = GUI.color;
+		try {
+			GUI.matrix = matrix * Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+			DrawSettingsCog(width, height);
+			if (showSettingsGUI) DrawSettingsWindow(width, height);
+		} finally {
+			GUI.matrix = matrix;
+			GUI.color = color;
 		}
 	}
 
@@ -560,7 +590,7 @@ public class MorePeakPlugin : BaseUnityPlugin {
 	/// Draws the small settings-cog button in the top-right corner.
 	/// Hidden during active rounds so it doesn't clutter the view.
 	/// </summary>
-	private void DrawSettingsCog() {
+	private void DrawSettingsCog(float width, float height) {
 		// Hide (and close) the settings window while inside a round.
 		if (showLevelGUI) {
 			if (showSettingsGUI) {
@@ -571,7 +601,7 @@ public class MorePeakPlugin : BaseUnityPlugin {
 		}
 
 		float cogSize = 32f;
-		float x = Screen.width - cogSize - 10f;
+		float x = width - cogSize - 10f;
 		float y = 10f;
 
 		var styleToUse = cachedCogStyle ?? GUI.skin.button;
@@ -586,17 +616,17 @@ public class MorePeakPlugin : BaseUnityPlugin {
 
 			if (showSettingsGUI) {
 				// Mirror current config values into the temporary editing fields.
-				tempSelectedLevel = selectedLevelConfig.Value;
+				tempSelectedLevel = DisplayLevel(selectedLevelConfig.Value);
 				tempShowCurrentLevel = showCurrentLevelGUIConfig.Value;
 				tempShowSelectedLevelConfig = showSelectedLevelConfigGUIConfig.Value;
 				tempVerboseLogging = verboseLoggingConfig.Value;
 
 				// Position the window below and flush-right with the cog button.
-				float windowX = x - 330f + cogSize;
+				float windowX = x - WindowWidth + cogSize;
 				float windowY = y + cogSize + 5f;
 				if (windowX < 10f) windowX = 10f;
-				if (windowY + 255f > Screen.height - 10f) windowY = Screen.height - 265f;
-				settingsWindowRect = new Rect(windowX, windowY, 330f, 255f);
+				if (windowY + WindowHeight > height - 10f) windowY = height - WindowHeight - 10f;
+				settingsWindowRect = new Rect(windowX, windowY, WindowWidth, WindowHeight);
 			}
 		}
 	}
@@ -615,15 +645,18 @@ public class MorePeakPlugin : BaseUnityPlugin {
 	}
 
 	/// <summary>Renders the translucent settings panel.</summary>
-	private void DrawSettingsWindow() {
+	private void DrawSettingsWindow(float width, float height) {
 		// Full-screen dim behind the window for readability.
 		GUI.color = new Color(0f, 0f, 0f, 0.85f);
-		GUI.Box(new Rect(0f, 0f, Screen.width, Screen.height), "");
+		GUI.Box(new Rect(0f, 0f, width, height), "");
 		GUI.color = Color.white;
 
+		// Keep the title bar and close button reachable after a resize or drag.
+		settingsWindowRect.x = Mathf.Clamp(settingsWindowRect.x, 0f, width - settingsWindowRect.width);
+		settingsWindowRect.y = Mathf.Clamp(settingsWindowRect.y, 0f, height - settingsWindowRect.height);
 		var windowStyle = cachedWindowStyle ?? GUI.skin.window;
 		settingsWindowRect = GUI.Window(12345, settingsWindowRect, DrawSettingsWindowContents,
-			"MorePeak Settings", windowStyle);
+			Chinese ? "地图设置" : "MorePeak Settings", windowStyle);
 	}
 
 	/// <summary>Draws the contents of the draggable settings window.</summary>
@@ -631,7 +664,7 @@ public class MorePeakPlugin : BaseUnityPlugin {
 		float yPos = 30f;
 		const float LINE_HEIGHT = 25f;
 		const float LABEL_WIDTH = 150f;
-		const float CTRL_WIDTH = 150f;
+		const float CTRL_WIDTH = 310f;
 
 		var labelStyle = cachedLabelStyle ?? GUI.skin.label;
 		var textFieldStyle = cachedTextFieldStyle ?? GUI.skin.textField;
@@ -639,28 +672,28 @@ public class MorePeakPlugin : BaseUnityPlugin {
 		var toggleStyle = cachedToggleStyle ?? GUI.skin.toggle;
 
 		// ----- Selected Level -----
-		GUI.Label(new Rect(10f, yPos, LABEL_WIDTH, 20f), "Selected Level:", labelStyle);
+		GUI.Label(new Rect(10f, yPos, LABEL_WIDTH, 20f), Chinese ? "地图选择：" : "Selected Level:", labelStyle);
 		yPos += LINE_HEIGHT;
 
 		string newSelectedLevel = GUI.TextField(
 			new Rect(10f, yPos, CTRL_WIDTH, 20f), tempSelectedLevel, textFieldStyle);
 		if (newSelectedLevel != tempSelectedLevel) {
 			tempSelectedLevel = newSelectedLevel;
-			selectedLevelConfig.Value = tempSelectedLevel;
+			selectedLevelConfig.Value = ConfigLevel(tempSelectedLevel);
 			Config.Save();
 			LogVerbose($"SelectedLevel updated via GUI to: '{tempSelectedLevel}'.");
 		}
 		yPos += LINE_HEIGHT + 5f;
 
 		// Quick-preset buttons: Random and Daily
-		if (GUI.Button(new Rect(10f, yPos, 70f, 20f), "Random", buttonStyle)) {
-			tempSelectedLevel = "Random";
+		if (GUI.Button(new Rect(10f, yPos, 70f, 20f), DisplayLevel("Random"), buttonStyle)) {
+			tempSelectedLevel = DisplayLevel("Random");
 			selectedLevelConfig.Value = "Random";
 			Config.Save();
 			LogVerbose("SelectedLevel set to 'Random' via quick-preset button.");
 		}
-		if (GUI.Button(new Rect(85f, yPos, 70f, 20f), "Daily", buttonStyle)) {
-			tempSelectedLevel = "Daily";
+		if (GUI.Button(new Rect(85f, yPos, 70f, 20f), DisplayLevel("Daily"), buttonStyle)) {
+			tempSelectedLevel = DisplayLevel("Daily");
 			selectedLevelConfig.Value = "Daily";
 			Config.Save();
 			LogVerbose("SelectedLevel set to 'Daily' via quick-preset button.");
@@ -668,12 +701,12 @@ public class MorePeakPlugin : BaseUnityPlugin {
 		yPos += LINE_HEIGHT + 10f;
 
 		// ----- Display Options -----
-		GUI.Label(new Rect(10f, yPos, LABEL_WIDTH, 20f), "Display Options:", labelStyle);
+		GUI.Label(new Rect(10f, yPos, LABEL_WIDTH, 20f), Chinese ? "显示选项" : "Display Options:", labelStyle);
 		yPos += LINE_HEIGHT;
 
 		bool newShowCurrentLevel = GUI.Toggle(
 			new Rect(10f, yPos, CTRL_WIDTH, 20f),
-			tempShowCurrentLevel, "Show Current Level", toggleStyle);
+			tempShowCurrentLevel, Chinese ? "显示当前地图" : "Show Current Level", toggleStyle);
 		if (newShowCurrentLevel != tempShowCurrentLevel) {
 			tempShowCurrentLevel = newShowCurrentLevel;
 			showCurrentLevelGUIConfig.Value = tempShowCurrentLevel;
@@ -684,7 +717,7 @@ public class MorePeakPlugin : BaseUnityPlugin {
 
 		bool newShowSelectedLevelConfig = GUI.Toggle(
 			new Rect(10f, yPos, CTRL_WIDTH, 20f),
-			tempShowSelectedLevelConfig, "Show Config", toggleStyle);
+			tempShowSelectedLevelConfig, Chinese ? "显示地图配置" : "Show Config", toggleStyle);
 		if (newShowSelectedLevelConfig != tempShowSelectedLevelConfig) {
 			tempShowSelectedLevelConfig = newShowSelectedLevelConfig;
 			showSelectedLevelConfigGUIConfig.Value = tempShowSelectedLevelConfig;
@@ -694,12 +727,12 @@ public class MorePeakPlugin : BaseUnityPlugin {
 		yPos += LINE_HEIGHT + 10f;
 
 		// ----- Debug Options -----
-		GUI.Label(new Rect(10f, yPos, LABEL_WIDTH, 20f), "Debug Options:", labelStyle);
+		GUI.Label(new Rect(10f, yPos, LABEL_WIDTH, 20f), Chinese ? "调试选项" : "Debug Options:", labelStyle);
 		yPos += LINE_HEIGHT;
 
 		bool newVerboseLogging = GUI.Toggle(
 			new Rect(10f, yPos, CTRL_WIDTH, 20f),
-			tempVerboseLogging, "Verbose Logging", toggleStyle);
+			tempVerboseLogging, Chinese ? "详细日志" : "Verbose Logging", toggleStyle);
 		if (newVerboseLogging != tempVerboseLogging) {
 			tempVerboseLogging = newVerboseLogging;
 			verboseLoggingConfig.Value = tempVerboseLogging;
@@ -711,7 +744,7 @@ public class MorePeakPlugin : BaseUnityPlugin {
 		yPos += LINE_HEIGHT + 10f;
 
 		// ----- Close button -----
-		if (GUI.Button(new Rect(10f, yPos, 70f, 20f), "Close", buttonStyle)) {
+		if (GUI.Button(new Rect(10f, yPos, 70f, 20f), Chinese ? "关闭" : "Close", buttonStyle)) {
 			showSettingsGUI = false;
 			LogVerbose("Settings window closed via Close button.");
 		}

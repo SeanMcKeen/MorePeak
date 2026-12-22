@@ -73,11 +73,11 @@ internal sealed class MorePeakHUD : MonoBehaviour {
 
 			if (MorePeakPlugin.showCurrentLevelGUIConfig.Value &&
 				!string.IsNullOrEmpty(MorePeakPlugin.currentLevelName)) {
-				displayLines.Add("Current Level: " + MorePeakPlugin.currentLevelName);
+				displayLines.Add((MorePeakPlugin.Chinese ? "当前地图：" : "Current Level: ") + MorePeakPlugin.currentLevelName);
 			}
 
 			if (MorePeakPlugin.showSelectedLevelConfigGUIConfig.Value) {
-				displayLines.Add("Config: " + MorePeakPlugin.selectedLevelConfig.Value);
+				displayLines.Add((MorePeakPlugin.Chinese ? "地图配置：" : "Config: ") + MorePeakPlugin.DisplayLevel(MorePeakPlugin.selectedLevelConfig.Value));
 			}
 
 			bool shouldBeVisible = displayLines.Count > 0;
